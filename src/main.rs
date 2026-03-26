@@ -25,6 +25,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = OpenAIConfig::new()
         .with_api_base(base_url)
         .with_api_key(api_key);
+    let mut messages = vec![
+        json!({"role": "user", "content": args.prompt})
+    ];
+    let mut is_completed = false;
     // TOOLS:
     let read_tool = json!(
         {
@@ -46,44 +50,52 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     );
     let client = Client::with_config(config);
-    #[allow(unused_variables)]
-    let response: Value = client
-        .chat()
-        .create_byot(json!({
-            "messages": [
-                {
-                    "role": "user",
-                    "content": args.prompt
-                }
-            ],
-            "model": "anthropic/claude-haiku-4.5",
-            "tools": [
-                read_tool
-            ],
-        }))
-        .await?;
-
     // You can use print statements as follows for debugging, they'll be visible when running tests.
     eprintln!("Logs from your program will appear here!");
-
-    // TODO: Uncomment the lines below to pass the first stage
-    if response["choices"][0]["message"]["tool_calls"].is_array() {
-        let function_name = response["choices"][0]["message"]["tool_calls"][0]["function"]["name"].as_str().unwrap();
-        let function_args = response["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"].as_str().unwrap();
-        // Execute system read command from file_path from function_args json string
-        if function_name == "Read" {
-            let functions_args_json = serde_json::from_str::<Value>(function_args)?;
-            let file_path = functions_args_json["file_path"].as_str().unwrap();
-            let output = std::process::Command::new("cat")
-                .arg(file_path)
-                .output()?;
-            let output_str = String::from_utf8_lossy(&output.stdout);
-            println!("{}", output_str);
+    
+    // AGENT LOOP:
+    #[allow(unused_variables)]
+    while !is_completed {
+        let response: Value = client
+            .chat()
+            .create_byot(json!({
+                "messages": messages,
+                            "model": "anthropic/claude-haiku-4.5",
+                "tools": [
+                    read_tool
+                ],
+            }))
+            .await?;
+        messages.push(response["choices"][0]["message"].clone());
+        // TODO: Uncomment the lines below to pass the first stage
+        if response["choices"][0]["message"]["tool_calls"].is_array() {
+            let function_name = response["choices"][0]["message"]["tool_calls"][0]["function"]["name"].as_str().unwrap();
+            let function_args = response["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"].as_str().unwrap();
+            let tool_call_id = response["choices"][0]["message"]["tool_calls"][0]["id"].as_str().unwrap();
+            // Execute system read command from file_path from function_args json string
+            if function_name == "Read" {
+                // eprintln!("OK");
+                let functions_args_json = serde_json::from_str::<Value>(function_args)?;
+                let file_path = functions_args_json["file_path"].as_str().unwrap();
+                let output = std::process::Command::new("cat")
+                    .arg(file_path)
+                    .output()?;
+                let output_str = String::from_utf8_lossy(&output.stdout);
+                // eprintln!("OK");
+                messages.push(json!(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tool_call_id,
+                        "content": output_str
+                    }
+                ));
+            }
         }
-    }
-    else {
-        let message = response["choices"][0]["message"]["content"].as_str().unwrap();
-        println!("{}", message);
+        else {
+            let message = response["choices"][0]["message"]["content"].as_str().unwrap();
+            println!("{}", message);
+            is_completed = true;
+        }
     }
 
     Ok(())
