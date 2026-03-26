@@ -67,8 +67,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("Logs from your program will appear here!");
 
     // TODO: Uncomment the lines below to pass the first stage
-    if let Some(content) = response["choices"][0]["message"]["content"].as_str() {
-        println!("{}", content);
+    if response["choices"][0]["message"]["tool_calls"].is_array() {
+        let function_name = response["choices"][0]["message"]["tool_calls"][0]["function"]["name"].as_str().unwrap();
+        let function_args = response["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"].as_str().unwrap();
+        // Execute system read command from file_path from function_args json string
+        if function_name == "Read" {
+            let functions_args_json = serde_json::from_str::<Value>(function_args)?;
+            let file_path = functions_args_json["file_path"].as_str().unwrap();
+            let output = std::process::Command::new("cat")
+                .arg(file_path)
+                .output()?;
+            let output_str = String::from_utf8_lossy(&output.stdout);
+            println!("{}", output_str);
+        }
+    }
+    else {
+        let message = response["choices"][0]["message"]["content"].as_str().unwrap();
+        println!("{}", message);
     }
 
     Ok(())
