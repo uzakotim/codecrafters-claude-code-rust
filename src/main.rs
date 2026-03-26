@@ -25,8 +25,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = OpenAIConfig::new()
         .with_api_base(base_url)
         .with_api_key(api_key);
-
-    let client = Client::with_config(config);
+    // TOOLS:
     let read_tool = json!(
         {
             "type": "function",
@@ -46,6 +45,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     );
+    let client = Client::with_config(config);
     #[allow(unused_variables)]
     let response: Value = client
         .chat()
