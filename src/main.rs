@@ -30,6 +30,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     ];
     let mut is_completed = false;
     // TOOLS:
+    let bash_tool = json!(
+        {
+            "type": "function",
+            "function": {
+                "name": "Bash",
+                "description": "Execute a shell command",
+                "parameters": {
+                "type": "object",
+                "required": ["command"],
+                "properties": {
+                    "command": {
+                    "type": "string",
+                    "description": "The command to execute"
+                    }
+                }
+                }
+            }
+        }
+    );
     let write_tool = json!(
         {
             "type": "function",
@@ -85,7 +104,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "messages": messages,
                             "model": "anthropic/claude-haiku-4.5",
                 "tools": [
-                    read_tool,write_tool
+                    read_tool,write_tool,bash_tool
                 ],
             }))
             .await?;
@@ -131,6 +150,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "content": content
                         }
                     )); 
+                }
+                "Bash" => {
+                    let functions_args_json = serde_json::from_str::<Value>(function_args)?;
+                    let command = functions_args_json["command"].as_str().unwrap();
+                    
+                    // Use 'sh -c' to allow for pipes, redirects, and shell built-ins
+                    let output = std::process::Command::new("sh")
+                        .arg("-c")
+                        .arg(command)
+                        .output()?;
+                        
+                    // Combine stdout and stderr to give the model full context if something fails
+                    let stdout = String::from_utf8_lossy(&output.stdout);
+                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    let combined_output = format!("{}{}", stdout, stderr);
+
+                    messages.push(json!(
+                        {
+                            "role": "tool",
+                            "tool_call_id": tool_call_id,
+                            "content": combined_output
+                        }
+                    ));
                 }
                 _ => {
                     eprintln!("Unknown function: {}", function_name);
