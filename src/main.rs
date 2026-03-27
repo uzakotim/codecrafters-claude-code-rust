@@ -30,6 +30,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     ];
     let mut is_completed = false;
     // TOOLS:
+    let write_tool = json!(
+        {
+            "type": "function",
+            "function": {
+                "name": "Write",
+                "description": "Write content to a file",
+                "parameters": {
+                "type": "object",
+                "required": ["file_path", "content"],
+                "properties": {
+                    "file_path": {
+                    "type": "string",
+                    "description": "The path of the file to write to"
+                    },
+                    "content": {
+                    "type": "string",
+                    "description": "The content to write to the file"
+                    }
+                }
+                }
+            }
+        }
+    );
     let read_tool = json!(
         {
             "type": "function",
@@ -62,7 +85,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "messages": messages,
                             "model": "anthropic/claude-haiku-4.5",
                 "tools": [
-                    read_tool
+                    read_tool,write_tool
                 ],
             }))
             .await?;
@@ -87,6 +110,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "role": "tool",
                         "tool_call_id": tool_call_id,
                         "content": output_str
+                    }
+                ));
+            }
+            else if function_name == "Write" {
+                let functions_args_json = serde_json::from_str::<Value>(function_args)?;
+                let file_path = functions_args_json["file_path"].as_str().unwrap();
+                let content = functions_args_json["content"].as_str().unwrap();
+
+                if let Some(parent) = std::path::Path::new(file_path).parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                std::fs::write(file_path, content)?;
+                
+                messages.push(json!(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tool_call_id,
+                        "content": content
                     }
                 ));
             }
