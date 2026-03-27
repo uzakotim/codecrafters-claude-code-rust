@@ -96,40 +96,45 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let function_args = response["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"].as_str().unwrap();
             let tool_call_id = response["choices"][0]["message"]["tool_calls"][0]["id"].as_str().unwrap();
             // Execute system read command from file_path from function_args json string
-            if function_name == "Read" {
-                // eprintln!("OK");
-                let functions_args_json = serde_json::from_str::<Value>(function_args)?;
-                let file_path = functions_args_json["file_path"].as_str().unwrap();
-                let output = std::process::Command::new("cat")
-                    .arg(file_path)
-                    .output()?;
-                let output_str = String::from_utf8_lossy(&output.stdout);
-                // eprintln!("OK");
-                messages.push(json!(
-                    {
-                        "role": "tool",
-                        "tool_call_id": tool_call_id,
-                        "content": output_str
-                    }
-                ));
-            }
-            else if function_name == "Write" {
-                let functions_args_json = serde_json::from_str::<Value>(function_args)?;
-                let file_path = functions_args_json["file_path"].as_str().unwrap();
-                let content = functions_args_json["content"].as_str().unwrap();
-
-                if let Some(parent) = std::path::Path::new(file_path).parent() {
-                    std::fs::create_dir_all(parent)?;
+            match function_name {
+                "Read" => {
+                        // eprintln!("OK");
+                        let functions_args_json = serde_json::from_str::<Value>(function_args)?;
+                        let file_path = functions_args_json["file_path"].as_str().unwrap();
+                        let output = std::process::Command::new("cat")
+                        .arg(file_path)
+                        .output()?;
+                    let output_str = String::from_utf8_lossy(&output.stdout);
+                    // eprintln!("OK");
+                    messages.push(json!(
+                        {
+                            "role": "tool",
+                            "tool_call_id": tool_call_id,
+                            "content": output_str
+                        }
+                    ));
                 }
-                std::fs::write(file_path, content)?;
-                
-                messages.push(json!(
-                    {
-                        "role": "tool",
-                        "tool_call_id": tool_call_id,
-                        "content": content
+                "Write" => {
+                    let functions_args_json = serde_json::from_str::<Value>(function_args)?;
+                    let file_path = functions_args_json["file_path"].as_str().unwrap();
+                    let content = functions_args_json["content"].as_str().unwrap();
+
+                    if let Some(parent) = std::path::Path::new(file_path).parent() {
+                        std::fs::create_dir_all(parent)?;
                     }
-                ));
+                    std::fs::write(file_path, content)?;
+                    
+                    messages.push(json!(
+                        {
+                            "role": "tool",
+                            "tool_call_id": tool_call_id,
+                        "content": content
+                        }
+                    )); 
+                }
+                _ => {
+                    eprintln!("Unknown function: {}", function_name);
+                }
             }
         }
         else {
